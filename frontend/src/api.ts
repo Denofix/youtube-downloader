@@ -81,6 +81,8 @@ export type Task = {
   result:
     | (Partial<Analysis> & {
         asset_id?: string;
+        source_bytes?: number;
+        result_bytes?: number;
         preview?: boolean;
         files?: PhotoFile[];
         archive_asset_id?: string;

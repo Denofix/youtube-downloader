@@ -92,6 +92,13 @@ Choose **English / Українська** in the top-right corner. Your browser 
 
 Start with a short video and a small image. Check video and sound, GIF movement and ZIP contents. MP3 requires an audio stream. Increasing bitrate does not recover lost quality. Batch uploads, channel/profile scanning and playlists are not supported yet.
 
+### Trim video or audio
+
+1. In **Convert**, open a recording or reuse a result from **Tasks**. Choose MP4 for H.264 video with AAC sound when available. Choose MP3 for audio only.
+2. For video, choose **Smaller Video**, **Balanced** or **Higher quality**. Leave **Maximum resolution** at **Source resolution** or select a cap. A 720p cap fits a landscape picture inside 1280 × 720 and a portrait picture inside 720 × 1280. Smaller pictures keep their size.
+3. To keep a 4.5-second excerpt from a recording longer than seven seconds, enter `2.5` in **Start (seconds)** and `7` in **End (seconds)**. A blank field keeps that edge of the file. Leave both empty for the full recording. GIF clips have separate settings.
+4. Select **Add conversion to queue**. In **Tasks**, compare the source and result sizes in bytes, then download and play the file. Re-encoding can increase file size. The [technical notes](../media-service/stage-6b.md) explain timing and profile settings.
+
 ## 6. Update, stop and restart
 
 Open a terminal **in the existing project folder** and run in this order:

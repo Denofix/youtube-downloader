@@ -25,9 +25,17 @@ Pinterest individual pins enter native image/GIF/video delivery; Instagram photo
 | Animated GIF → MP4                      | Installed encoder                                  | Motion retained as video, full decode      |
 | Other audio/image inputs                | Shared content/capability path                     | Expand individual input-type fixtures next |
 
-Presets expose actual behavior: Original uses exact source streams; Audio MP3 has an explicit bitrate; Smaller Video encodes H.264 CRF 25 or VP9 CRF 34 with no guaranteed size reduction; GIF Clip has a maximum 15 seconds, 24 FPS and 720-pixel width. Increasing bitrate or resolution does not restore detail.
+[Stage 6b](stage-6b.md) adds optional time bounds for video and audio, including
+audio extraction. The API requires a known duration for trimming. Video outputs
+offer Smaller Video, Balanced and Higher quality profiles and optional resolution
+limits. Completed conversions report source and output bytes. A smaller file
+is not guaranteed.
 
-The expanded backend test suite passed locally with **314 cases**. The first-stage GitHub Actions passed desktop/mobile browser scenarios, real MP3 retrieval/GIF/WebP conversion and Docker Compose build/start. The second-stage browser check adds SoundCloud desktop and TikTok mobile forms using explicitly identified metadata fixtures. Actual CI results are recorded in stage-2.md; controlled checks remain separate from live source evidence.
+Original keeps the selected streams. Audio MP3 has an explicit bitrate. GIF Clip
+allows at most 15 seconds, 24 FPS and 720 pixels of width. Increasing bitrate
+does not restore lost detail.
+
+An earlier local backend run passed **314 cases**. The first-stage GitHub Actions passed desktop/mobile browser scenarios, real MP3 retrieval/GIF/WebP conversion and Docker Compose build/start. The second-stage browser check adds SoundCloud desktop and TikTok mobile forms using explicitly identified metadata fixtures. Actual CI results are recorded in stage-2.md; controlled checks remain separate from live source evidence.
 
 The owner-supplied SoundCloud track was reported DRM-protected by the upstream extractor. It now produces a specific `drm_protected` error. Public unprotected SoundCloud track delivery still passes after installing curl-cffi. See source-failure-followup.md for the distinction and safe in-container diagnostics.
 

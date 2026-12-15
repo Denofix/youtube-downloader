@@ -81,10 +81,11 @@ for the observed run status; a workflow definition is not itself a passing resul
 
 ## Current boundaries and next steps
 
-Animated WebP/APNG are rejected with a specific message: use GIF or video for
-animation. Single-frame extraction, adjustable JPEG backgrounds/quality, resizing,
-video quality profiles and video/audio trimming belong to **6b/6c**. They are not
-implemented by this compatibility checkpoint.
+[Stage 6b](stage-6b.md) adds video quality profiles, resolution limits, video
+and audio trimming and actual size comparisons. Its checks are separate from the
+104 conversions recorded above. Single-frame extraction, adjustable JPEG
+backgrounds, image quality and resizing remain planned for **6c**.
+Use GIF or video for animation. Animated WebP and APNG are rejected.
 
 GIF output is limited to a 15-second clip, 24 FPS and 720-pixel requested width;
 actual width never exceeds the displayed input width. Existing upload limits,
