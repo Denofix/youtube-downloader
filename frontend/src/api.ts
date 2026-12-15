@@ -84,6 +84,12 @@ export type Task = {
         source_bytes?: number;
         result_bytes?: number;
         preview?: boolean;
+        visual?: {
+          width: number;
+          height: number;
+          frames: number;
+          duration?: number;
+        };
         files?: PhotoFile[];
         archive_asset_id?: string;
         timings?: { total_seconds: number; stages: Record<string, number> };
@@ -176,11 +182,13 @@ export function post<T>(path: string, body?: unknown) {
 export const bytes = (value: number | null) =>
   value === null
     ? t("Size unknown")
-    : value < 1024 ** 2
-      ? number(value / 1024, 0) + " " + t("KB")
-      : value < 1024 ** 3
-        ? number(value / 1024 ** 2, 1) + " " + t("MB")
-        : number(value / 1024 ** 3, 1) + " " + t("GB");
+    : value < 1024
+      ? number(value, 0) + " " + t("B")
+      : value < 1024 ** 2
+        ? number(value / 1024, 0) + " " + t("KB")
+        : value < 1024 ** 3
+          ? number(value / 1024 ** 2, 1) + " " + t("MB")
+          : number(value / 1024 ** 3, 1) + " " + t("GB");
 const number = (value: number, digits: number) =>
   value.toLocaleString(locale.value === "uk" ? "uk-UA" : "en-GB", {
     minimumFractionDigits: digits,

@@ -45,8 +45,8 @@ from stored dimensions; source download quality checks still use stored dimensio
 - Full video/audio durations differ by at most 0.2 seconds in these short
   fixtures, allowing codec priming and frame rounding. Original video FPS is
   checked. This is a test tolerance, not a guarantee for every damaged/VFR input.
-- PNG/WebP preserve fully transparent and semitransparent pixels. JPEG has an
-  explicitly documented white background. EXIF output orientation and actual
+- PNG/WebP preserve fully transparent and semitransparent pixels. JPEG uses a
+  white background by default. EXIF output orientation and actual
   pixels are checked, not just width/height tags.
 - A wrongly named video and a Unicode/space-containing path still work by content.
 - Upload -> inspection -> queue -> HTTP result -> MP3 reuse is tested with the
@@ -83,8 +83,9 @@ for the observed run status; a workflow definition is not itself a passing resul
 
 [Stage 6b](stage-6b.md) adds video quality profiles, resolution limits, video
 and audio trimming and actual size comparisons. Its checks are separate from the
-104 conversions recorded above. Single-frame extraction, adjustable JPEG
-backgrounds, image quality and resizing remain planned for **6c**.
+104 conversions recorded above. [Stage 6c](stage-6c.md) covers resizing,
+adjustable JPEG backgrounds, JPEG/WebP quality, GIF previews and single-frame
+PNG extraction from video or animated GIF. Its tests are counted separately.
 Use GIF or video for animation. Animated WebP and APNG are rejected.
 
 GIF output is limited to a 15-second clip, 24 FPS and 720-pixel requested width;

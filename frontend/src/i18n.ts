@@ -157,10 +157,40 @@ export const ukrainian = {
   "Duration (seconds)": "Тривалість (секунди)",
   "Frames per second": "Кадрів за секунду",
   "Width (pixels)": "Ширина (пікселі)",
-  "Animation is preserved in video/GIF outputs. Still-frame extraction is planned.":
-    "Анімація зберігається у відео та GIF. Видобування окремого кадру заплановано.",
-  "JPEG does not support transparency. Transparent areas will use a white background.":
-    "JPEG не підтримує прозорість. Прозорі ділянки матимуть біле тло.",
+  "Run the full service to resize images and adjust export settings.":
+    "Запустіть повну версію сервісу, щоб змінити розмір зображення та налаштувати експорт.",
+  "Height (pixels)": "Висота (пікселі)",
+  "Original size": "Початковий розмір",
+  "Keep proportions": "Пропорції збережено",
+  "Image quality": "Якість зображення",
+  "JPEG background": "Тло JPEG",
+  "Source image": "Вихідне зображення",
+  "PNG and WebP preserve transparency. JPEG fills transparent areas with the selected colour.":
+    "PNG і WebP зберігають прозорість. У JPEG прозорі ділянки буде заповнено вибраним кольором.",
+  "Use whole pixels and keep the image within 24 MP and the format limits.":
+    "Введіть цілу кількість пікселів. Дотримуйтеся обмежень формату та розміру до 24 Мп.",
+  "Extract one frame as PNG": "Зберегти окремий кадр у PNG",
+  "Frame time (seconds)": "Час кадру (секунди)",
+  "Choose a time from 0 up to, but excluding, {end} s.":
+    "Укажіть час від 0 до {end} с, не включаючи кінець.",
+  "Start at 0 when the duration is unknown.":
+    "Якщо тривалість невідома, укажіть початок 0 с.",
+  "Only the first frame is available when the duration is unknown.":
+    "Якщо тривалість невідома, доступний лише перший кадр.",
+  "Use 0.1–15 s, 1–24 frames per second and a width of 64–720 pixels.":
+    "Виберіть тривалість 0,1–15 с, частоту 1–24 кадри/с і ширину 64–720 пікселів.",
+  "The GIF stops at the end of the source and never enlarges it.":
+    "GIF завершується в кінці файлу. Зображення не збільшується.",
+  "Choose a longer interval or increase the frame rate for a GIF.":
+    "Для GIF виберіть довший фрагмент або збільште частоту кадрів.",
+  "Preview GIF": "Переглянути GIF",
+  "Preview frame": "Переглянути кадр",
+  "Preview saves the result in Tasks. You can download it here.":
+    "Після перегляду результат залишиться в розділі «Завдання». Завантажити його можна й тут.",
+  "Open Tasks": "Відкрити завдання",
+  "GIF preview": "Попередній перегляд GIF",
+  "Frame preview": "Попередній перегляд кадру",
+  "{duration} s": "{duration} с",
   "Video quality": "Якість відео",
   Balanced: "Баланс якості й розміру",
   "Higher quality": "Вища якість",
@@ -273,6 +303,7 @@ export const ukrainian = {
   "by Nord_Fillin": "автор: Nord_Fillin",
   "Size unknown": "Розмір невідомий",
   "Duration unknown": "Тривалість невідома",
+  B: "Б",
   KB: "КБ",
   MB: "МБ",
   GB: "ГБ",
@@ -385,6 +416,7 @@ export function operationLabel(
   fallback: string,
 ): string {
   if (id === "gif") return t("Create a short GIF clip");
+  if (id === "frame") return t("Extract one frame as PNG");
   const format = id.toUpperCase();
   if (["jpg", "png", "webp"].includes(id))
     return t("Convert image to {format}", { format });
@@ -430,6 +462,10 @@ const errors: Record<string, string> = {
     "Instagram не повернув придатних даних публікації. Перевірте доступ до джерела та повторіть аналіз.",
   invalid_clip:
     "Початок фрагмента має бути в межах тривалості джерела. Перевірте параметри GIF.",
+  invalid_frame: "Виберіть час кадру в межах тривалості файлу.",
+  image_size: "Зменште розмір зображення з урахуванням обмежень формату.",
+  short_gif:
+    ukrainian["Choose a longer interval or increase the frame rate for a GIF."],
   invalid_format: "Оберіть доступний формат після нового аналізу посилання.",
   invalid_origin: "Використовуйте сервіс через його власний інтерфейс.",
   invalid_parameters: "Перевірте обрані параметри.",

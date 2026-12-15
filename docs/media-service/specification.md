@@ -55,9 +55,10 @@ Accept an uploaded file or a retained download result. Detect actual contents/st
 | Audio | MP3, M4A/AAC, WAV, FLAC, OGG |
 | Image | JPG, PNG, WebP |
 | Video fragment | GIF |
-| Animation | GIF → MP4/WebM; preserve animation or explicitly label still-frame extraction |
+| Animation | Animated GIF → MP4, MOV, MKV, WebM or GIF |
+| Video or animated GIF | One PNG frame at a selected time |
 
-GIF controls: start, duration, FPS, width and result preview. Initial defaults: 5 seconds, 12 FPS, 480 pixels; limits: 15 seconds, 24 FPS, 720 pixels. Keep image proportions/orientation, explain transparency loss and use an explicit white JPEG matte. Never claim that increasing bitrate/resolution restores lost detail.
+The GIF editor offers start, duration, FPS, width and a downloadable preview. It starts at 5 seconds, 12 FPS and 480 pixels, adjusted for shorter or narrower sources. Limit clips to 15 seconds, 24 FPS and 720 pixels of width. Keep image proportions and orientation, preserve alpha in PNG and WebP, and offer a JPEG background that defaults to white. Expose quality for JPEG and WebP. See [image and GIF settings](stage-6c.md). Increasing bitrate or resolution cannot restore lost detail.
 
 Inspect output streams and fully decode media before publishing a completed result. Reuse already saved files while available. First complete one file end-to-end, then extend the same queue to multiple uploads.
 
