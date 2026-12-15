@@ -49,6 +49,41 @@ def ffmpeg(*args):
     )
 
 
+def build_edit_source(path: Path):
+    """A single GOP with simultaneous colour and pitch changes at one second."""
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=red:s=960x540:r=24:d=2,drawbox=c=blue:t=fill:enable='gte(t,1)'",
+        "-f",
+        "lavfi",
+        "-i",
+        "aevalsrc='0.25*sin(2*PI*if(lt(t,1),440,880)*t)':s=48000:d=2",
+        "-c:v",
+        "libx264",
+        "-g",
+        "240",
+        "-sc_threshold",
+        "0",
+        "-c:a",
+        "aac",
+        path,
+    )
+    return path
+
+
+def rotate_track(source: Path, target: Path):
+    # Set the video track's ISO BMFF display matrix directly: legacy rotate
+    # metadata behaves differently across the supported FFmpeg versions.
+    rotated = bytearray(source.read_bytes())
+    track = rotated.index(b"tkhd")
+    matrix = track + 4 + (52 if rotated[track + 4] == 1 else 40)
+    struct.pack_into(">9i", rotated, matrix, 0, -65536, 0, 65536, 0, 0, 0, 0, 1073741824)
+    target.write_bytes(rotated)
+    return target
+
+
 def build_fixtures(directory: Path):
     directory.mkdir(parents=True, exist_ok=True)
     base = directory / "video.mp4"
@@ -84,13 +119,7 @@ def build_fixtures(directory: Path):
         "libopus",
         directory / "video.webm",
     )
-    # Set the video track's ISO BMFF display matrix directly: legacy rotate
-    # metadata behaves differently across the supported FFmpeg versions.
-    rotated = bytearray((directory / "video.mov").read_bytes())
-    track = rotated.index(b"tkhd")
-    matrix = track + 4 + (52 if rotated[track + 4] == 1 else 40)
-    struct.pack_into(">9i", rotated, matrix, 0, -65536, 0, 65536, 0, 0, 0, 0, 1073741824)
-    (directory / "rotated.mov").write_bytes(rotated)
+    rotate_track(directory / "video.mov", directory / "rotated.mov")
     ffmpeg("-i", base, "-an", "-c:v", "copy", directory / "silent.mp4")
     for name, pattern, codec in (
         ("portrait.mp4", "testsrc2=size=96x160:rate=12", "libx264"),

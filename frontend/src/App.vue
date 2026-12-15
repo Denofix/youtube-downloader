@@ -28,6 +28,7 @@ import {
   type Task,
 } from "./api";
 import { sampleAssets } from "./demo-assets";
+import { clipWindow } from "./clip";
 type Tab = "download" | "convert" | "tasks" | "settings";
 const tabs: Tab[] = ["download", "convert", "tasks", "settings"];
 const tab = ref<Tab>(
@@ -63,6 +64,34 @@ const gifStart = ref(0),
   gifFps = ref(12),
   gifWidth = ref(480),
   dragging = ref(false);
+const videoQuality = ref("small"),
+  maxResolution = ref<number | "">(""),
+  trimStart = ref(""),
+  trimEnd = ref("");
+const videoOutput = computed(() =>
+  ["mp4", "mkv", "mov", "webm"].includes(output.value),
+);
+const timedOutput = computed(
+  () =>
+    videoOutput.value ||
+    ["mp3", "m4a", "wav", "flac", "ogg"].includes(output.value),
+);
+const editable = computed(
+  () =>
+    !demoMode &&
+    timedOutput.value &&
+    ["video", "audio"].includes(asset.value?.metadata.kind || ""),
+);
+const clip = computed(() => {
+  const length = asset.value?.metadata.duration;
+  return editable.value && length
+    ? clipWindow(trimStart.value, trimEnd.value, length)
+    : undefined;
+});
+const localized = (n: number) =>
+  n.toLocaleString(locale.value === "uk" ? "uk-UA" : "en-GB", {
+    maximumFractionDigits: 6,
+  });
 const activeTasks = computed(() => tasks.value.filter(active)),
   history = computed(() => tasks.value.filter((t) => !active(t)));
 const choice = computed(() =>
@@ -197,6 +226,10 @@ function updateItemChoice(item: PhotoItem) {
 async function loadAsset(id: string) {
   asset.value = await api<Asset>("/assets/" + id);
   output.value = asset.value.operations[0]?.id || "";
+  videoQuality.value = "small";
+  maxResolution.value = "";
+  trimStart.value = trimEnd.value = "";
+  gifStart.value = 0;
   gifDuration.value = Math.max(
     0.1,
     Math.min(5, asset.value.metadata.duration || 5),
@@ -334,16 +367,27 @@ function drop(event: DragEvent) {
   void upload(event.dataTransfer?.files || null);
 }
 async function convert() {
+  if (clip.value === null) return;
   await action(async () => {
     await post("/conversions", {
       asset_id: asset.value!.id,
       parameters: {
         output: output.value,
-        bitrate: bitrate.value,
-        start: gifStart.value,
-        duration: gifDuration.value,
-        fps: gifFps.value,
-        width: gifWidth.value,
+        ...(["mp3", "m4a"].includes(output.value) && {
+          bitrate: bitrate.value,
+        }),
+        ...(output.value === "gif" && {
+          start: gifStart.value,
+          duration: gifDuration.value,
+          fps: gifFps.value,
+          width: gifWidth.value,
+        }),
+        ...(videoOutput.value &&
+          !demoMode && {
+            video_quality: videoQuality.value,
+            ...(maxResolution.value && { max_resolution: maxResolution.value }),
+          }),
+        ...clip.value?.parameters,
       },
     });
     navigate("tasks");
@@ -1149,13 +1193,45 @@ onUnmounted(() => {
               )
             }}
           </p>
-          <p v-if="['mp4', 'mkv', 'mov', 'webm'].includes(output)" class="help">
+          <p v-if="demoMode && timedOutput" class="help">
             {{
               t(
-                "Smaller Video: H.264 CRF 25 or VP9 CRF 34. Size depends on the source; encoding does not improve source quality.",
+                "This sample has fixed settings. Run the full service to adjust quality, resolution or timing.",
               )
             }}
           </p>
+          <template v-if="videoOutput && !demoMode">
+            <div class="media-options">
+              <label
+                >{{ t("Video quality") }}
+                <select v-model="videoQuality">
+                  <option value="small">{{ t("Smaller Video") }}</option>
+                  <option value="balanced">{{ t("Balanced") }}</option>
+                  <option value="high">{{ t("Higher quality") }}</option>
+                </select>
+              </label>
+              <label
+                >{{ t("Maximum resolution") }}
+                <select v-model="maxResolution">
+                  <option value="">{{ t("Source resolution") }}</option>
+                  <option
+                    v-for="height in [360, 480, 720, 1080, 1440, 2160]"
+                    :key="height"
+                    :value="height"
+                  >
+                    {{ height }}p
+                  </option>
+                </select>
+              </label>
+            </div>
+            <p class="help">
+              {{
+                t(
+                  "The picture keeps its proportions and is never enlarged. Re-encoding can increase file size.",
+                )
+              }}
+            </p>
+          </template>
           <label v-if="['mp3', 'm4a'].includes(output)" class="bitrate"
             >{{ t("Output bitrate")
             }}<select v-model="bitrate">
@@ -1163,9 +1239,60 @@ onUnmounted(() => {
               <option :value="192">192 {{ t("kbps") }}</option>
               <option v-if="!demoMode" :value="320">320 {{ t("kbps") }}</option>
             </select></label
-          ><button
+          >
+          <template v-if="editable && asset.metadata.duration">
+            <div class="media-options">
+              <label
+                >{{ t("Start (seconds)") }}
+                <input
+                  v-model="trimStart"
+                  inputmode="decimal"
+                  placeholder="0"
+                  aria-describedby="clip-hint"
+                  :aria-invalid="clip === null"
+                />
+              </label>
+              <label
+                >{{ t("End (seconds)") }}
+                <input
+                  v-model="trimEnd"
+                  inputmode="decimal"
+                  :placeholder="String(asset.metadata.duration)"
+                  aria-describedby="clip-hint"
+                  :aria-invalid="clip === null"
+                />
+              </label>
+            </div>
+            <p
+              id="clip-hint"
+              aria-live="polite"
+              :class="clip ? 'help' : 'task-error'"
+            >
+              <template v-if="!clip">{{
+                t(
+                  "Enter a start before the end, between 0 and {duration} seconds.",
+                  { duration: localized(asset.metadata.duration) },
+                )
+              }}</template>
+              <template v-else-if="trimStart.trim() || trimEnd.trim()">{{
+                t("Selected duration · {length} s of {duration} s", {
+                  length: localized(clip.seconds),
+                  duration: localized(asset.metadata.duration),
+                })
+              }}</template>
+              <template v-else>{{
+                t("Leave both fields empty to keep the full {duration} s.", {
+                  duration: localized(asset.metadata.duration),
+                })
+              }}</template>
+            </p>
+          </template>
+          <p v-else-if="editable" class="help">
+            {{ t("Trimming requires a known source duration.") }}
+          </p>
+          <button
             class="primary wide"
-            :disabled="busy || !output"
+            :disabled="busy || !output || clip === null"
             @click="convert"
           >
             <Icon name="convert" :size="18" />{{ t("Add conversion to queue") }}
@@ -1226,6 +1353,24 @@ onUnmounted(() => {
                 {{ text(task.kind) }} <span class="dot">·</span>
                 {{ date(task.created_at) }} <span class="dot">·</span>
                 {{ text(task.operation) }}
+              </p>
+              <p
+                v-if="
+                  task.result?.source_bytes != null &&
+                  task.result.result_bytes != null
+                "
+                class="size-comparison"
+              >
+                <span>{{
+                  t("Source · {size} bytes", {
+                    size: localized(task.result.source_bytes),
+                  })
+                }}</span>
+                <span>{{
+                  t("Result · {size} bytes", {
+                    size: localized(task.result.result_bytes),
+                  })
+                }}</span>
               </p>
               <p
                 v-if="

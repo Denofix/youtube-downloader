@@ -1,14 +1,119 @@
-"""Stage-6a upload -> worker -> verified file -> browser, with owned fixtures."""
+"""Real uploads, edits, worker, downloads and reuse in the browser."""
 
 import argparse
+import json
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
-from conversion_fixtures import build_fixtures
+from conversion_fixtures import build_edit_source, build_fixtures
 from local_instance import running_instance
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
+
+
+def check_edits(page, root, screenshots):
+    source = build_edit_source(root / "signal.mp4")
+    page.get_by_label("Choose media file", exact=True).set_input_files(source)
+    output = page.get_by_role("combobox", name="What would you like to do?", exact=True)
+    quality = page.get_by_role("combobox", name="Video quality", exact=True)
+    limit = page.get_by_role("combobox", name="Maximum resolution", exact=True)
+    start = page.get_by_label("Start (seconds)", exact=True)
+    end = page.get_by_label("End (seconds)", exact=True)
+    submit = page.get_by_role("button", name="Add conversion to queue", exact=True)
+    expect(output).to_have_value("mp4", timeout=20000)
+    expect(quality).to_have_value("small")
+    quality.focus()
+    page.keyboard.press("ArrowDown")
+    expect(quality).to_have_value("balanced")
+    page.keyboard.press("Tab")
+    expect(limit).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(limit).to_have_value("360")
+    page.keyboard.press("Tab")
+    expect(start).to_be_focused()
+    page.keyboard.type("0,63")
+    page.keyboard.press("Tab")
+    expect(end).to_be_focused()
+    end.fill("0.2")
+    expect(submit).to_be_disabled()
+    expect(page.locator("#clip-hint")).to_contain_text("before the end")
+    end.fill("2.5")
+    expect(submit).to_be_disabled()
+    end.fill("1.63")
+    expect(submit).to_be_enabled()
+    page.screenshot(path=str(screenshots / "converter-clip-en-1440.png"), full_page=True)
+    page.get_by_label("Language", exact=True).select_option("uk")
+    expect(page.get_by_role("combobox", name="Якість відео", exact=True)).to_have_value("balanced")
+    expect(page.get_by_label("Кінець (секунди)", exact=True)).to_have_value("1.63")
+    expect(page.locator("#clip-hint")).to_contain_text("Тривалість фрагмента · 1 с із 2 с")
+    for width in (320, 390, 768, 1440):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
+        if width == 390:
+            page.screenshot(path=str(screenshots / "converter-clip-uk-390.png"), full_page=True)
+    page.get_by_label("Мова", exact=True).select_option("en")
+    end.press("Tab")
+    expect(submit).to_be_focused()
+    with page.expect_request("**/api/conversions") as request:
+        submit.press("Enter")
+    assert request.value.post_data_json["parameters"] == {
+        "output": "mp4",
+        "video_quality": "balanced",
+        "max_resolution": 360,
+        "trim_start": 0.63,
+        "trim_end": 1.63,
+    }
+    card = (
+        page.locator(".task-card")
+        .filter(has_text="signal.mp4")
+        .filter(has=page.locator(".size-comparison"))
+    )
+    link = card.get_by_role("link", name="Download result", exact=True)
+    expect(link).to_be_visible(timeout=30000)
+    with page.expect_download() as download:
+        link.click()
+    target = root / "clip.mp4"
+    download.value.save_as(target)
+    expect(card).to_contain_text(f"Source · {source.stat().st_size:,} bytes")
+    expect(card).to_contain_text(f"Result · {target.stat().st_size:,} bytes")
+    data = json.loads(
+        subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(target)],
+            timeout=20,
+        )
+    )
+    video, audio = data["streams"]
+    assert (video["width"], video["height"], video["codec_name"], audio["codec_name"]) == (
+        640,
+        360,
+        "h264",
+        "aac",
+    )
+    assert abs(float(data["format"]["duration"]) - 1) <= 1 / 24
+    page.reload(wait_until="networkidle")
+    expect(card).to_contain_text(f"Result · {target.stat().st_size:,} bytes")
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
+    page.set_viewport_size({"width": 1440, "height": 1050})
+    page.screenshot(path=str(screenshots / "converter-sizes-en.png"), full_page=True)
+    card.get_by_role("button", name="Convert", exact=True).click()
+    expect(quality).to_have_value("small")
+    expect(limit).to_have_value("")
+    expect(start).to_have_value("")
+    expect(end).to_have_value("")
+    output.select_option("mp3")
+    expect(quality).to_have_count(0)
+    end.fill("0.5")
+    with page.expect_request("**/api/conversions") as request:
+        submit.click()
+    assert request.value.post_data_json["parameters"] == {
+        "output": "mp3",
+        "bitrate": 192,
+        "trim_end": 0.5,
+    }
+    expect(page.locator(".size-comparison")).to_have_count(3, timeout=30000)
 
 
 def main():
@@ -87,10 +192,13 @@ def main():
             fixtures / "animated.webp"
         )
         expect(page.get_by_role("alert")).to_contain_text("Для анімації використовуйте")
+        page.get_by_label("Мова", exact=True).select_option("en")
+        check_edits(page, root, args.screenshots)
         assert not errors, errors
         browser.close()
         print(
-            "Converter browser flow passed: displayed orientation, GIF pixels/download/history, silent source, Ukrainian errors and 320-1440px layouts."
+            "Converter passed: orientation, GIF, silent source, EN/UK, keyboard, 320-1440px, "
+            "trimmed MP4, exact sizes, reload and MP3 reuse."
         )
 
 

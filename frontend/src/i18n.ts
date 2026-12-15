@@ -161,8 +161,26 @@ export const ukrainian = {
     "Анімація зберігається у відео та GIF. Видобування окремого кадру заплановано.",
   "JPEG does not support transparency. Transparent areas will use a white background.":
     "JPEG не підтримує прозорість. Прозорі ділянки матимуть біле тло.",
-  "Smaller Video: H.264 CRF 25 or VP9 CRF 34. Size depends on the source; encoding does not improve source quality.":
-    "Менше відео: H.264 CRF 25 або VP9 CRF 34. Розмір залежить від джерела; кодування не покращує його якість.",
+  "Video quality": "Якість відео",
+  Balanced: "Баланс якості й розміру",
+  "Higher quality": "Вища якість",
+  "Maximum resolution": "Максимальна роздільність",
+  "Source resolution": "Як у джерелі",
+  "The picture keeps its proportions and is never enlarged. Re-encoding can increase file size.":
+    "Відео зберігає пропорції без збільшення зображення. Після перекодування розмір файлу може зрости.",
+  "End (seconds)": "Кінець (секунди)",
+  "Enter a start before the end, between 0 and {duration} seconds.":
+    "Вкажіть час від 0 до {duration} с. Початок має бути раніше за кінець.",
+  "Selected duration · {length} s of {duration} s":
+    "Тривалість фрагмента · {length} с із {duration} с",
+  "Leave both fields empty to keep the full {duration} s.":
+    "Залиште обидва поля порожніми, щоб зберегти всі {duration} с.",
+  "Trimming requires a known source duration.":
+    "Для обрізання потрібно знати тривалість файлу.",
+  "Source · {size} bytes": "Джерело · {size} Б",
+  "Result · {size} bytes": "Результат · {size} Б",
+  "This sample has fixed settings. Run the full service to adjust quality, resolution or timing.":
+    "Цей приклад має фіксовані налаштування. Запустіть повний сервіс, щоб змінювати якість, роздільність або межі фрагмента.",
   "Output bitrate": "Бітрейт результату",
   "Add conversion to queue": "Додати конвертацію до черги",
   "Source available until {date}.": "Джерело доступне до {date}.",
@@ -415,6 +433,8 @@ const errors: Record<string, string> = {
   invalid_format: "Оберіть доступний формат після нового аналізу посилання.",
   invalid_origin: "Використовуйте сервіс через його власний інтерфейс.",
   invalid_parameters: "Перевірте обрані параметри.",
+  invalid_trim:
+    "Перевірте тривалість файлу. Початок фрагмента має бути раніше за кінець.",
   invalid_photo:
     "Не вдалося повністю декодувати зображення. Спробуйте інше джерело.",
   invalid_result:

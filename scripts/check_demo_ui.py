@@ -86,6 +86,11 @@ def main():
                 assert files.testzip() is None
             page.get_by_role("button", name="convert", exact=True).click()
             expect(page.get_by_label("Choose media file", exact=True)).to_be_disabled()
+            page.get_by_role("button", name="Sample video", exact=True).click()
+            expect(page.get_by_text("This sample has fixed settings.", exact=False)).to_be_visible()
+            expect(page.get_by_role("combobox", name="Video quality", exact=True)).to_have_count(0)
+            expect(page.get_by_label("End (seconds)", exact=True)).to_have_count(0)
+            page.get_by_role("button", name="Change file", exact=True).click()
             page.get_by_role("button", name="Sample image", exact=True).click()
             page.get_by_role(
                 "combobox", name="What would you like to do?", exact=True

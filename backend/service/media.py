@@ -13,25 +13,17 @@ from .errors import ServiceError
 
 Image.MAX_IMAGE_PIXELS = 24_000_000
 VIDEO = {
-    "mp4": (
-        "libx264",
-        [
-            "-c:v",
-            "libx264",
-            "-preset",
-            "fast",
-            "-crf",
-            "25",
-            "-c:a",
-            "aac",
-            "-movflags",
-            "+faststart",
-        ],
-    ),
-    "mkv": ("libx264", ["-c:v", "libx264", "-preset", "fast", "-crf", "25", "-c:a", "aac"]),
-    "mov": ("libx264", ["-c:v", "libx264", "-preset", "fast", "-crf", "25", "-c:a", "aac"]),
-    "webm": ("libvpx-vp9", ["-c:v", "libvpx-vp9", "-crf", "34", "-b:v", "0", "-c:a", "libopus"]),
+    "mp4": ("libx264", "aac"),
+    "mkv": ("libx264", "aac"),
+    "mov": ("libx264", "aac"),
+    "webm": ("libvpx-vp9", "libopus"),
 }
+VIDEO_CRF = {
+    "libx264": {"small": 25, "balanced": 22, "high": 18},
+    "libvpx-vp9": {"small": 34, "balanced": 30, "high": 26},
+}
+# Maximum long edge for each short-edge setting, including portrait video.
+VIDEO_LIMITS = {360: 640, 480: 854, 720: 1280, 1080: 1920, 1440: 2560, 2160: 3840}
 AUDIO = {"mp3": "libmp3lame", "m4a": "aac", "wav": "pcm_s16le", "flac": "flac", "ogg": "libvorbis"}
 
 
@@ -172,10 +164,8 @@ def capabilities(metadata):
                     {"id": fmt, "label": "Convert image to " + fmt.upper(), "transcoding": True}
                 )
     if kind in {"video", "animation"}:
-        for fmt, (codec, _) in VIDEO.items():
-            if codec in available and (
-                not metadata["has_audio"] or ("libopus" if fmt == "webm" else "aac") in available
-            ):
+        for fmt, (codec, audio_codec) in VIDEO.items():
+            if codec in available and (not metadata["has_audio"] or audio_codec in available):
                 result.append(
                     {"id": fmt, "label": "Encode video as " + fmt.upper(), "transcoding": True}
                 )
@@ -197,6 +187,7 @@ def capabilities(metadata):
 
 
 def validate_conversion(metadata, parameters):
+    """Check the operation and return (start, length) in seconds for timed edits."""
     if parameters["output"] not in {p["id"] for p in capabilities(metadata)}:
         raise ServiceError(
             "incompatible_conversion",
@@ -208,10 +199,76 @@ def validate_conversion(metadata, parameters):
         and parameters["start"] >= metadata["duration"]
     ):
         raise ServiceError("invalid_clip", "The GIF start must be inside the source duration.")
+    fmt = parameters["output"]
+    quality, limit = parameters.get("video_quality"), parameters.get("max_resolution")
+    if quality is not None or limit is not None:
+        if (
+            fmt not in VIDEO
+            or (quality is not None and quality not in VIDEO_CRF[VIDEO[fmt][0]])
+            or (limit is not None and limit not in VIDEO_LIMITS)
+        ):
+            raise ServiceError("invalid_parameters", "Choose a supported video profile and size.")
+    if parameters.get("trim_start") is None and parameters.get("trim_end") is None:
+        return None
+    duration = metadata.get("duration")
+    start = parameters.get("trim_start") or 0
+    end = parameters.get("trim_end")
+    if end is None:
+        end = duration
+    if (
+        metadata["kind"] not in {"video", "audio"}
+        or (fmt not in VIDEO and fmt not in AUDIO)
+        or not duration
+        or not 0 <= start < end <= duration
+    ):
+        raise ServiceError(
+            "invalid_trim", "Choose a start before the end within the source duration."
+        )
+    return start, end - start
+
+
+def video_filter(metadata, limit):
+    # FFmpeg autorotates before filtering. Bound both edges, even for ultrawide sources.
+    if limit:
+        width, height = metadata["display_width"], metadata["display_height"]
+        ratio = min(VIDEO_LIMITS[limit] / max(width, height), limit / min(width, height))
+        if ratio < 1:
+            # Scale preserves display aspect via sample aspect ratio after even rounding.
+            w, h = (max(2, 2 * round(edge * ratio / 2)) for edge in (width, height))
+            return f"scale={w}:{h}:flags=lanczos"
+    # Keep original pixels and add at most one border pixel per odd edge for 4:2:0.
+    return "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+
+
+def video_options(fmt, metadata, parameters):
+    codec, audio = VIDEO[fmt]
+    quality = parameters.get("video_quality") or "small"
+    args = [
+        "-map",
+        "0:V:0",
+        "-map",
+        "0:a:0?",
+        "-vf",
+        video_filter(metadata, parameters.get("max_resolution")),
+        "-pix_fmt",
+        "yuv420p",
+        "-fps_mode",
+        "passthrough",
+        "-c:v",
+        codec,
+        "-crf",
+        str(VIDEO_CRF[codec][quality]),
+        "-c:a",
+        audio,
+    ]
+    args += ["-b:v", "0"] if fmt == "webm" else ["-preset", "fast"]
+    if fmt == "mp4":
+        args += ["-movflags", "+faststart"]
+    return args
 
 
 def convert(source: Path, metadata, parameters, directory: Path):
-    validate_conversion(metadata, parameters)
+    window = validate_conversion(metadata, parameters)
     fmt = parameters["output"]
     target = directory / ("result." + fmt)
     if metadata["kind"] == "image":
@@ -242,6 +299,10 @@ def convert(source: Path, metadata, parameters, directory: Path):
             "-i",
             str(source),
         ]
+        if window:
+            # Apply one output time window to all mapped streams, including non-keyframe cuts.
+            start, length = window
+            args += ["-ss", f"{start:.6f}", "-t", f"{length:.6f}", "-map_chapters", "-1"]
         if fmt == "gif":
             width = min(
                 parameters["width"],
@@ -264,22 +325,22 @@ def convert(source: Path, metadata, parameters, directory: Path):
             if fmt in {"mp3", "m4a"}:
                 args += ["-b:a", str(parameters["bitrate"]) + "k"]
         else:
-            args += [
-                "-map",
-                "0:v:0",
-                "-map",
-                "0:a:0?",
-                "-vf",
-                "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                "-pix_fmt",
-                "yuv420p",
-                *VIDEO[fmt][1],
-            ]
+            args += video_options(fmt, metadata, parameters)
         args += ["-map_metadata", "-1", "-threads", "2", str(target)]
         run(args, 1700)
     result = verify(target)
-    if fmt in AUDIO and not result["has_audio"]:
+    if (fmt in AUDIO or (fmt in VIDEO and metadata["has_audio"])) and not result["has_audio"]:
         raise ServiceError("invalid_result", "The result has no audio stream.")
+    if fmt in VIDEO and result["kind"] != "video":
+        raise ServiceError("invalid_result", "The result has no video stream.")
+    if window:
+        _, expected = window
+        fps = metadata.get("fps") if fmt in VIDEO else None
+        tolerance = 0.1 + (1 / fps if fps else 0)
+        if not result.get("duration") or abs(result["duration"] - expected) > tolerance:
+            raise ServiceError(
+                "invalid_result", "The result does not match the requested duration."
+            )
     return target, result
 
 

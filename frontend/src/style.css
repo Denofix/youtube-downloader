@@ -577,11 +577,31 @@ summary {
   border-radius: 5px;
   color: var(--muted);
 }
-.gif-options {
+.gif-options,
+.media-options {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin: 20px 0;
+}
+.media-options {
+  align-items: end;
+  margin-bottom: 8px;
+}
+.media-options input[aria-invalid="true"] {
+  border-color: #f6a49a;
+}
+.size-comparison {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.size-comparison span:first-child {
+  color: var(--muted);
 }
 .bitrate {
   max-width: 200px;
@@ -1077,6 +1097,10 @@ footer a:hover {
     font-size: 11px;
   }
   .gif-options {
+    gap: 12px;
+  }
+  .media-options {
+    grid-template-columns: 1fr;
     gap: 12px;
   }
   label {

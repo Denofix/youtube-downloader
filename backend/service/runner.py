@@ -87,12 +87,15 @@ def execute(task, store):
             else:
                 raise ServiceError("unknown_job", "This task type is not supported.")
             report("preparing")
-            if path.stat().st_size > config.max_file_bytes:
+            result_bytes = path.stat().st_size
+            if result_bytes > config.max_file_bytes:
                 raise ServiceError("file_limit", "The result exceeds the configured file limit.")
             result = {
                 "asset_id": store.add_asset(path, name, metadata, task_id),
                 "preview": metadata["kind"] in {"image", "animation"},
             }
+            if task["kind"] == "convert":
+                result.update(source_bytes=asset["size"], result_bytes=result_bytes)
             if task["kind"] == "download":
                 result["source_format_ids"] = choice.get(
                     "resolved_source_format_ids", choice["source_format_ids"]
