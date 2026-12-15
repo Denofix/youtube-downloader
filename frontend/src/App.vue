@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import Icon from "./Icon.vue";
+import VisualEditor from "./VisualEditor.vue";
+import { visualDefaults } from "./visual";
 import {
   locale,
   t,
@@ -59,11 +61,8 @@ const analysis = ref<Analysis | null>(null),
 const asset = ref<Asset | null>(null),
   output = ref(""),
   fileInput = ref<HTMLInputElement | null>(null);
-const gifStart = ref(0),
-  gifDuration = ref(5),
-  gifFps = ref(12),
-  gifWidth = ref(480),
-  dragging = ref(false);
+const visual = ref(visualDefaults());
+const dragging = ref(false);
 const videoQuality = ref("small"),
   maxResolution = ref<number | "">(""),
   trimStart = ref(""),
@@ -229,11 +228,8 @@ async function loadAsset(id: string) {
   videoQuality.value = "small";
   maxResolution.value = "";
   trimStart.value = trimEnd.value = "";
-  gifStart.value = 0;
-  gifDuration.value = Math.max(
-    0.1,
-    Math.min(5, asset.value.metadata.duration || 5),
-  );
+  const { duration, display_width, width } = asset.value.metadata;
+  visual.value = visualDefaults(duration, display_width || width);
 }
 async function refresh() {
   if (polling) return;
@@ -366,21 +362,17 @@ function drop(event: DragEvent) {
   dragging.value = false;
   void upload(event.dataTransfer?.files || null);
 }
-async function convert() {
+async function convert(options: Record<string, unknown> = {}, inline = false) {
   if (clip.value === null) return;
+  let created: Task | undefined;
   await action(async () => {
-    await post("/conversions", {
+    created = await post<Task>("/conversions", {
       asset_id: asset.value!.id,
       parameters: {
         output: output.value,
+        ...options,
         ...(["mp3", "m4a"].includes(output.value) && {
           bitrate: bitrate.value,
-        }),
-        ...(output.value === "gif" && {
-          start: gifStart.value,
-          duration: gifDuration.value,
-          fps: gifFps.value,
-          width: gifWidth.value,
         }),
         ...(videoOutput.value &&
           !demoMode && {
@@ -390,10 +382,11 @@ async function convert() {
         ...clip.value?.parameters,
       },
     });
-    navigate("tasks");
+    if (!inline) navigate("tasks");
     await refresh();
-    feedback.value = "Conversion added to the queue.";
+    if (!inline) feedback.value = "Conversion added to the queue.";
   });
+  return created;
 }
 async function taskAction(task: Task, operation: string) {
   await action(async () => {
@@ -1112,7 +1105,11 @@ onUnmounted(() => {
               >{{ asset.metadata.display_width || asset.metadata.width }} ×
               {{ asset.metadata.display_height || asset.metadata.height }}</span
             ><span v-if="asset.metadata.duration">{{
-              duration(asset.metadata.duration)
+              asset.metadata.duration < 1
+                ? t("{duration} s", {
+                    duration: localized(asset.metadata.duration),
+                  })
+                : duration(asset.metadata.duration)
             }}</span
             ><span v-if="asset.metadata.audio_codec">{{
               asset.metadata.audio_codec
@@ -1143,53 +1140,13 @@ onUnmounted(() => {
               )
             }}
           </p>
-          <div v-if="output === 'gif' && !demoMode" class="gif-options">
-            <label
-              >{{ t("Start (seconds)")
-              }}<input
-                v-model.number="gifStart"
-                type="number"
-                min="0"
-                :max="asset.metadata.duration || 7200"
-                step="0.1" /></label
-            ><label
-              >{{ t("Duration (seconds)")
-              }}<input
-                v-model.number="gifDuration"
-                type="number"
-                min="0.1"
-                max="15"
-                step="0.1" /></label
-            ><label
-              >{{ t("Frames per second")
-              }}<input
-                v-model.number="gifFps"
-                type="number"
-                min="1"
-                max="24" /></label
-            ><label
-              >{{ t("Width (pixels)")
-              }}<input
-                v-model.number="gifWidth"
-                type="number"
-                min="64"
-                max="720"
-            /></label>
-          </div>
           <p v-if="demoMode && output === 'gif'" class="help">
             {{ t("GIF settings are fixed in this prepared sample.") }}
           </p>
-          <p v-if="asset.metadata.kind === 'animation'" class="help">
+          <p v-if="demoMode && asset.metadata.kind === 'image'" class="help">
             {{
               t(
-                "Animation is preserved in video/GIF outputs. Still-frame extraction is planned.",
-              )
-            }}
-          </p>
-          <p v-if="output === 'jpg' && asset.metadata.transparent" class="help">
-            {{
-              t(
-                "JPEG does not support transparency. Transparent areas will use a white background.",
+                "Run the full service to resize images and adjust export settings.",
               )
             }}
           </p>
@@ -1290,10 +1247,24 @@ onUnmounted(() => {
           <p v-else-if="editable" class="help">
             {{ t("Trimming requires a known source duration.") }}
           </p>
+          <VisualEditor
+            v-if="
+              !demoMode &&
+              ['png', 'jpg', 'webp', 'frame', 'gif'].includes(output)
+            "
+            v-model="visual"
+            :asset="asset"
+            :output="output"
+            :tasks="tasks"
+            :busy="busy"
+            :submit="convert"
+            @tasks="navigate('tasks')"
+          />
           <button
+            v-else
             class="primary wide"
             :disabled="busy || !output || clip === null"
-            @click="convert"
+            @click="convert()"
           >
             <Icon name="convert" :size="18" />{{ t("Add conversion to queue") }}
           </button>

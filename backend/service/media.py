@@ -1,4 +1,5 @@
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -7,11 +8,12 @@ from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageOps, UnidentifiedImageError, features
+from PIL import Image, UnidentifiedImageError, features
 
+from . import images
 from .errors import ServiceError
 
-Image.MAX_IMAGE_PIXELS = 24_000_000
+Image.MAX_IMAGE_PIXELS = images.MAX_PIXELS
 VIDEO = {
     "mp4": ("libx264", "aac"),
     "mkv": ("libx264", "aac"),
@@ -158,7 +160,7 @@ def probe(path: Path):
 def capabilities(metadata):
     available, result, kind = encoders(), [], metadata["kind"]
     if kind == "image":
-        for fmt in ("png", "jpg", "webp"):
+        for fmt in images.FORMATS:
             if fmt != "webp" or features.check("webp"):
                 result.append(
                     {"id": fmt, "label": "Convert image to " + fmt.upper(), "transcoding": True}
@@ -171,6 +173,8 @@ def capabilities(metadata):
                 )
         if "gif" in available:
             result.append({"id": "gif", "label": "Create a short GIF clip", "transcoding": True})
+        if kind == "animation" or "png" in available:
+            result.append({"id": "frame", "label": "Extract one frame as PNG", "transcoding": True})
     if metadata["has_audio"]:
         for fmt, codec in AUDIO.items():
             if codec in available:
@@ -186,6 +190,22 @@ def capabilities(metadata):
     return result
 
 
+def gif_window(metadata, parameters):
+    start, length, fps = parameters["start"], parameters["duration"], parameters["fps"]
+    if metadata.get("duration"):
+        length = min(length, metadata["duration"] - start)
+    if length <= 0:
+        raise ServiceError("invalid_clip", "The GIF start must be inside the source duration.")
+    # Sample at 0, 1/fps, ... strictly before the end. GIF delays use centiseconds.
+    frames = math.ceil(round(length * fps, 9))
+    if frames < 2:
+        raise ServiceError(
+            "short_gif", "Choose a longer interval or increase the frame rate for a GIF."
+        )
+    final_delay = max(2, round(length * 100) - round((frames - 1) * 100 / fps))
+    return frames, final_delay
+
+
 def validate_conversion(metadata, parameters):
     """Check the operation and return (start, length) in seconds for timed edits."""
     if parameters["output"] not in {p["id"] for p in capabilities(metadata)}:
@@ -193,13 +213,15 @@ def validate_conversion(metadata, parameters):
             "incompatible_conversion",
             "This operation is not supported for this file or the installed codecs.",
         )
-    if (
-        parameters["output"] == "gif"
-        and metadata.get("duration")
-        and parameters["start"] >= metadata["duration"]
-    ):
-        raise ServiceError("invalid_clip", "The GIF start must be inside the source duration.")
     fmt = parameters["output"]
+    images.validate_options(metadata, parameters)
+    if fmt == "gif":
+        gif_window(metadata, parameters)
+    moment = parameters.get("frame_time")
+    if moment is not None and (
+        fmt != "frame" or not (moment == 0 or 0 < moment < (metadata.get("duration") or 0))
+    ):
+        raise ServiceError("invalid_frame", "Choose a frame inside the source duration.")
     quality, limit = parameters.get("video_quality"), parameters.get("max_resolution")
     if quality is not None or limit is not None:
         if (
@@ -267,23 +289,42 @@ def video_options(fmt, metadata, parameters):
     return args
 
 
+def gif_options(metadata, parameters):
+    width = min(parameters["width"], metadata.get("display_width") or metadata["width"])
+    frames, final_delay = gif_window(metadata, parameters)
+    # GIF input is decoded from its beginning to preserve the frame active at the cut.
+    offset = ""
+    if metadata["kind"] == "animation":
+        offset = f"settb=AVTB,setpts=PTS-{parameters['start']:.6f}/TB,"
+    # Bound the frames before the split. Palette generation otherwise buffers the entire
+    # recording and uses colours from outside the selected interval.
+    graph = (
+        f"[0:V:0]{offset}fps={parameters['fps']}:start_time=0:round=up,"
+        f"trim=end_frame={frames},scale={width}:-1:flags=lanczos,split[a][b];"
+        "[a]palettegen[p];[b][p]paletteuse"
+    )
+    return [
+        "-filter_complex_threads",
+        "1",
+        "-filter_complex",
+        graph,
+        "-an",
+        "-loop",
+        "0",
+        "-final_delay",
+        str(final_delay),
+    ]
+
+
 def convert(source: Path, metadata, parameters, directory: Path):
     window = validate_conversion(metadata, parameters)
     fmt = parameters["output"]
-    target = directory / ("result." + fmt)
+    target = directory / ("frame.png" if fmt == "frame" else "result." + fmt)
+    moment = parameters.get("frame_time") or 0
     if metadata["kind"] == "image":
-        with Image.open(source) as image:
-            image = ImageOps.exif_transpose(image)
-            if fmt == "jpg":
-                rgba = image.convert("RGBA")
-                background = Image.new("RGB", rgba.size, "white")
-                background.paste(rgba, mask=rgba.getchannel("A"))
-                image = background
-            elif fmt == "webp":
-                image = image.convert("RGBA")
-            elif image.mode == "CMYK":
-                image = image.convert("RGB")
-            image.save(target, format={"jpg": "JPEG", "png": "PNG", "webp": "WEBP"}[fmt])
+        images.convert(source, target, metadata, parameters)
+    elif fmt == "frame" and metadata["kind"] == "animation":
+        images.gif_frame(source, target, moment)
     else:
         args = [
             "ffmpeg",
@@ -296,29 +337,31 @@ def convert(source: Path, metadata, parameters, directory: Path):
             "file,pipe",
             "-threads",
             "2",
-            "-i",
-            str(source),
         ]
+        if fmt in {"gif", "frame"} and metadata["kind"] == "video":
+            # Retain the preceding keyframe and decode through the selected instant.
+            start = parameters["start"] if fmt == "gif" else moment
+            args += ["-ss", f"{start:.6f}", "-noaccurate_seek"]
+        if fmt == "gif" and metadata["kind"] == "animation":
+            args += ["-min_delay", "0"]
+        args += ["-i", str(source)]
         if window:
             # Apply one output time window to all mapped streams, including non-keyframe cuts.
             start, length = window
             args += ["-ss", f"{start:.6f}", "-t", f"{length:.6f}", "-map_chapters", "-1"]
         if fmt == "gif":
-            width = min(
-                parameters["width"],
-                metadata.get("display_width") or metadata.get("width") or parameters["width"],
-            )
-            graph = f"fps={parameters['fps']},scale={width}:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse"
+            args += gif_options(metadata, parameters)
+        elif fmt == "frame":
+            # Round timestamps up so the first sample uses the last frame at or before t=0.
             args += [
-                "-ss",
-                str(parameters["start"]),
-                "-t",
-                str(parameters["duration"]),
-                "-filter_complex",
-                graph,
-                "-an",
-                "-loop",
-                "0",
+                "-map",
+                "0:V:0",
+                "-vf",
+                "fps=1:start_time=0:round=up",
+                "-frames:v",
+                "1",
+                "-c:v",
+                "png",
             ]
         elif fmt in AUDIO:
             args += ["-map", "0:a:0", "-vn", "-c:a", AUDIO[fmt]]
@@ -328,7 +371,23 @@ def convert(source: Path, metadata, parameters, directory: Path):
             args += video_options(fmt, metadata, parameters)
         args += ["-map_metadata", "-1", "-threads", "2", str(target)]
         run(args, 1700)
+        if fmt == "frame" and not target.is_file():
+            raise ServiceError(
+                "invalid_frame", "No frame was found at this time. Try an earlier moment."
+            )
     result = verify(target)
+    if fmt == "gif" and result["kind"] != "animation":
+        raise ServiceError(
+            "short_gif", "Choose a longer interval or increase the frame rate for a GIF."
+        )
+    if fmt == "frame" and (result["kind"] != "image" or result["format"] != "png"):
+        raise ServiceError("invalid_result", "The extracted frame must be a single PNG.")
+    if fmt in images.FORMATS and (result["width"], result["height"]) != images.output_size(
+        metadata, parameters
+    ):
+        raise ServiceError(
+            "invalid_result", "The image dimensions do not match the requested size."
+        )
     if (fmt in AUDIO or (fmt in VIDEO and metadata["has_audio"])) and not result["has_audio"]:
         raise ServiceError("invalid_result", "The result has no audio stream.")
     if fmt in VIDEO and result["kind"] != "video":

@@ -92,9 +92,12 @@ def main():
             expect(page.get_by_label("End (seconds)", exact=True)).to_have_count(0)
             page.get_by_role("button", name="Change file", exact=True).click()
             page.get_by_role("button", name="Sample image", exact=True).click()
+            expect(page.get_by_text("Run the full service to resize", exact=False)).to_be_visible()
+            expect(page.get_by_label("Width (pixels)", exact=True)).to_have_count(0)
             page.get_by_role(
                 "combobox", name="What would you like to do?", exact=True
             ).select_option("webp")
+            expect(page.get_by_role("slider", name="Image quality")).to_have_count(0)
             page.screenshot(
                 path=str(args.screenshots / "demo-converter-desktop.png"), full_page=True
             )

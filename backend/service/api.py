@@ -86,13 +86,31 @@ def validate_download_profile(choice, profile, platform):
 
 class Parameters(ControlledRequest):
     output: Literal[
-        "mp4", "webm", "mkv", "mov", "mp3", "m4a", "wav", "flac", "ogg", "gif", "jpg", "png", "webp"
+        "mp4",
+        "webm",
+        "mkv",
+        "mov",
+        "mp3",
+        "m4a",
+        "wav",
+        "flac",
+        "ogg",
+        "gif",
+        "jpg",
+        "png",
+        "webp",
+        "frame",
     ]
     bitrate: Literal[128, 192, 320] = 192
     video_quality: Literal["small", "balanced", "high"] | None = None
     max_resolution: Literal[360, 480, 720, 1080, 1440, 2160] | None = None
     trim_start: float | None = Field(default=None, ge=0, lt=7200, strict=True, allow_inf_nan=False)
     trim_end: float | None = Field(default=None, gt=0, le=7200, strict=True, allow_inf_nan=False)
+    image_width: int | None = Field(default=None, ge=1, le=24_000_000, strict=True)
+    image_height: int | None = Field(default=None, ge=1, le=24_000_000, strict=True)
+    image_quality: int | None = Field(default=None, ge=1, le=100, strict=True)
+    jpeg_background: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    frame_time: float | None = Field(default=None, ge=0, lt=7200, strict=True, allow_inf_nan=False)
     # These fields belong to GIFs. Older clients also sent them for whole-file conversions.
     start: float = Field(default=0, ge=0, le=7200, allow_inf_nan=False)
     duration: float = Field(default=5, ge=0.1, le=15, allow_inf_nan=False)

@@ -20,8 +20,9 @@ Pinterest individual pins enter native image/GIF/video delivery; Instagram photo
 | MP4 → MP4/WebM/MKV/MOV                  | Installed H.264/VP9 and required audio encoder     | Output streams plus full decoding          |
 | Video with audio → MP3/M4A/WAV/FLAC/OGG | Source audio stream and installed encoder          | Output audio streams plus full decoding    |
 | Silent video → audio                    | Rejected                                           | Capability and API rejection test          |
-| Video → GIF                             | Bounded start/duration/FPS/width; preview endpoint | Multiple frames, dimensions and decoding   |
-| PNG → JPG/PNG/WebP                      | Pillow encoder support                             | Dimensions, actual format and transparency |
+| Video or animated GIF → GIF             | Bounded clip with inline preview                   | Frame timing, colours and download bytes   |
+| Video or animated GIF → PNG frame       | FFmpeg PNG encoder for video, Pillow for GIF       | Rotation, colour and variable frame delays |
+| Still image → JPG/PNG/WebP              | Pillow, linked dimensions and format settings      | Quality, orientation, alpha and JPEG matte |
 | Animated GIF → MP4                      | Installed encoder                                  | Motion retained as video, full decode      |
 | Other audio/image inputs                | Shared content/capability path                     | Expand individual input-type fixtures next |
 
@@ -30,6 +31,9 @@ audio extraction. The API requires a known duration for trimming. Video outputs
 offer Smaller Video, Balanced and Higher quality profiles and optional resolution
 limits. Completed conversions report source and output bytes. A smaller file
 is not guaranteed.
+
+[Stage 6c](stage-6c.md) previews use the regular conversion queue and file
+retention policy. The static demo continues to serve prepared examples.
 
 Original keeps the selected streams. Audio MP3 has an explicit bitrate. GIF Clip
 allows at most 15 seconds, 24 FPS and 720 pixels of width. Increasing bitrate

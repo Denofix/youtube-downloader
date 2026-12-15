@@ -83,7 +83,8 @@ def execute(task, store):
                 path, metadata = media.convert(
                     asset["path"], media.probe(asset["path"]), payload["parameters"], directory
                 )
-                name = media.safe_name(asset["name"].rsplit(".", 1)[0], path.suffix, "converted")
+                descriptor = "frame" if payload["parameters"]["output"] == "frame" else "converted"
+                name = media.safe_name(asset["name"].rsplit(".", 1)[0], path.suffix, descriptor)
             else:
                 raise ServiceError("unknown_job", "This task type is not supported.")
             report("preparing")
@@ -96,6 +97,12 @@ def execute(task, store):
             }
             if task["kind"] == "convert":
                 result.update(source_bytes=asset["size"], result_bytes=result_bytes)
+                if result["preview"]:
+                    result["visual"] = {
+                        key: metadata[key]
+                        for key in ("width", "height", "frames", "duration")
+                        if key in metadata
+                    }
             if task["kind"] == "download":
                 result["source_format_ids"] = choice.get(
                     "resolved_source_format_ids", choice["source_format_ids"]
